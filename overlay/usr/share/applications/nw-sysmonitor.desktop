@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Монитор ресурсов
+Name[en]=Resource Monitor
+Exec=plasma-systemmonitor
+Icon=utilities-system-monitor
+Categories=System;Monitor;

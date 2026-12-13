@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Скрыть/показать панель
+Exec=/usr/lib/nw/nw-panel toggle
+Icon=configure-toolbars
+NoDisplay=true

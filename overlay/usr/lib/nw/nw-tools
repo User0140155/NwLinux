@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+# tools - запуск и управление инструментами Nw.
+#   tools run <название> [аргументы]   запустить инструмент
+#   tools list                         список инструментов
+#   tools install <название|all>       скачать (установить) инструмент
+#   tools remove <название|all>        удалить инструмент
+# Неверное название или -h / -help / --help показывают полный список.
+import json, os, sys
+
+STORE = "/usr/lib/nw/tools"       # «хранилище»: сами программы, всегда на диске
+LIST = "/etc/nw/tools"            # какие инструменты установлены (нет файла = все)
+BIN = "/usr/local/bin"
+META = json.load(open("/usr/share/nw/tools.json", encoding="utf-8"))
+NAMES = [t["name"] for t in META]
+CORE = {t["name"] for t in META if t.get("core")}
+HELP = {"-h", "-help", "--help", "help", "-?", "?"}
+
+
+def installed():
+    if not os.path.exists(LIST):
+        return set(NAMES)
+    return {l.strip() for l in open(LIST) if l.strip()} | CORE
+
+
+def normalize(arg):
+    a = arg.lower()
+    for n in NAMES:
+        if a == n.lower():
+            return n
+    for n in NAMES:
+        if "nw" + a == n.lower():
+            return n
+    return None
+
+
+def show_list(msg=None):
+    if msg:
+        print(msg + "\n")
+    inst = installed()
+    print("Инструменты NwLinux:\n")
+    for t in META:
+        st = "системный" if t.get("core") else ("установлен" if t["name"] in inst else "удалён")
+        print("  %-10s [%-10s]  %s" % (t["name"], st, t["desc"]))
+    print("\nЗапустить:   tools run <название>")
+    print("Установить:  tools install <название|all>")
+    print("Удалить:     tools remove <название|all>")
+    print("Окно:        Delete programs (меню приложений)")
+
+
+def write_state(inst):
+    os.makedirs(os.path.dirname(LIST), exist_ok=True)
+    with open(LIST, "w") as f:
+        f.write("\n".join(n for n in NAMES if n in inst) + "\n")
+
+
+def apply(action, names):
+    """Только root. Меняет список и ссылки в /usr/local/bin."""
+    inst = installed()
+    for n in names:
+        link = os.path.join(BIN, n)
+        if action == "install":
+            inst.add(n)
+            if os.path.lexists(link):
+                os.remove(link)
+            os.symlink(os.path.join(STORE, n), link)
+        elif action == "remove" and n not in CORE:
+            inst.discard(n)
+            if os.path.lexists(link):
+                os.remove(link)
+    write_state(inst)
+
+
+def need_root(args):
+    if os.geteuid() != 0:
+        os.execvp("sudo", ["sudo", sys.executable, os.path.realpath(__file__)] + args)
+
+
+def pick(arg_list):
+    if arg_list == ["all"]:
+        return list(NAMES)
+    out = []
+    for a in arg_list:
+        n = normalize(a)
+        if not n:
+            show_list("Инструмент «%s» не найден." % a)
+            sys.exit(1)
+        out.append(n)
+    return out
+
+
+def main():
+    a = sys.argv[1:]
+    if not a or a[0] in HELP or a[0] == "list":
+        show_list(); return
+    cmd = a[0]
+    if cmd == "run":
+        if len(a) < 2 or a[1] in HELP:
+            show_list(); return
+        n = normalize(a[1])
+        if not n:
+            show_list("Инструмент «%s» не найден." % a[1]); sys.exit(1)
+        if n not in installed():
+            print("Инструмент %s удалён. Установить: tools install %s" % (n, n)); sys.exit(1)
+        os.execv(os.path.join(STORE, n), [n] + a[2:])
+    elif cmd in ("install", "remove"):
+        if len(a) < 2 or a[1] in HELP:
+            show_list(); return
+        names = pick(a[1:])
+        need_root(a)
+        apply(cmd, names)
+        print(("Установлено: " if cmd == "install" else "Удалено: ") + ", ".join(names))
+    elif cmd == "apply":                # служебная команда для окна Delete programs (через pkexec)
+        if os.geteuid() != 0:
+            print("нужны права root"); sys.exit(1)
+        apply(a[1], [n for n in a[2:] if n in NAMES])
+    else:
+        show_list("Неизвестная команда «%s»." % cmd); sys.exit(1)
+
+
+main()

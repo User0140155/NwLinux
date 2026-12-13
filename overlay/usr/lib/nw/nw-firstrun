@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Запускается один раз при первом входе (через autostart). Применяет тему и показывает Intro.
+set -u
+FLAG="$HOME/.config/nw/firstrun-done"
+[[ -f $FLAG ]] && exit 0
+mkdir -p "$HOME/.config/nw"
+
+# Тема по умолчанию - фурри (её же пишет установщик в /etc/nw/theme)
+THEME="$(cat /etc/nw/theme 2>/dev/null || echo furry)"
+sleep 4   # дать Plasma подняться
+/usr/lib/nw/nw-theme "$THEME" || true
+/usr/lib/nw/nw-desktop || true
+
+# Ярлык NwPet на рабочем столе (его можно удалить - питомец останется в меню «Пуск»)
+D="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"; mkdir -p "$D"
+cp /usr/share/applications/nw-pet.desktop "$D/" && chmod +x "$D/nw-pet.desktop"
+
+# Live-режим: кладём значок установщика на рабочий стол
+if grep -q 'boot=live' /proc/cmdline; then
+  D="$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")"; mkdir -p "$D"
+  cp /usr/share/applications/nw-install.desktop "$D/" && chmod +x "$D/nw-install.desktop"
+fi
+
+# Уведомление: по клику открывается выбор стола (нужен libnotify >= 0.8 для кнопок)
+(
+  act="$(notify-send -a NwLinux -i preferences-desktop-theme -t 30000 -w \
+         -A open="Сменить тему" "NwLinux" "Вы можете сменить тему рабочего стола в настройках" 2>/dev/null)"
+  [[ $act == open || $act == default ]] && /usr/lib/nw/nw-theme
+) &
+
+/usr/lib/nw/nw-guide --first || true
+touch "$FLAG"

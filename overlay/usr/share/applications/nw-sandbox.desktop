@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NwSandbox
+Comment=Одноразовый терминал: изменения исчезают после закрытия
+Exec=konsole -e /usr/lib/nw/tools/nwsandbox
+Icon=utilities-terminal
+Terminal=false
+Categories=System;Utility;

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Загрузочная анимация NwLinux (включается параметром splash; по умолчанию выключена - безопасно для любой видеокарты).
+export DEBIAN_FRONTEND=noninteractive
+apt-get install -y --no-install-recommends plymouth || { echo "NwLinux: plymouth не установлен (пропуск)"; exit 0; }
+plymouth-set-default-theme nwlinux || true
+exit 0

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Оформление NwLinux
+Name[en]=NwLinux Appearance
+Comment=Стиль рабочего стола, цвет акцента, прозрачность терминала
+Exec=/usr/lib/nw/nw-theme
+Icon=preferences-desktop-theme
+Categories=Settings;DesktopSettings;Qt;KDE;

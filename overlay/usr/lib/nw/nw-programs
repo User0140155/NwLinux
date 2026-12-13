@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+# Delete programs - удаление и установка инструментов Nw.
+import json, os, subprocess, sys
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout, QTableWidget,
+                             QTableWidgetItem, QPushButton, QLabel, QHeaderView, QMessageBox, QAbstractItemView)
+
+META = json.load(open("/usr/share/nw/tools.json", encoding="utf-8"))
+LIST = "/etc/nw/tools"
+TOOLS = "/usr/lib/nw/nw-tools"
+
+
+def installed():
+    if not os.path.exists(LIST):
+        return {t["name"] for t in META}
+    return {l.strip() for l in open(LIST) if l.strip()} | {t["name"] for t in META if t.get("core")}
+
+
+class Win(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Delete programs - инструменты Nw")
+        self.resize(720, 460)
+        lay = QVBoxLayout(self)
+        lay.addWidget(QLabel("Отметь инструменты и нажми «Удалить» или «Скачать». По умолчанию установлены все.\n"
+                             "Запуск из терминала: tools run <название>"))
+        self.tbl = QTableWidget(0, 3)
+        self.tbl.setHorizontalHeaderLabels(["Инструмент", "Состояние", "Описание"])
+        self.tbl.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.tbl.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.tbl.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.tbl.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        lay.addWidget(self.tbl)
+        row = QHBoxLayout()
+        for text, fn in (("Удалить выбранные", lambda: self.act("remove")),
+                         ("Скачать выбранные", lambda: self.act("install")),
+                         ("Скачать все", self.all_install)):
+            b = QPushButton(text); b.clicked.connect(fn); row.addWidget(b)
+        lay.addLayout(row)
+        self.fill()
+
+    def fill(self):
+        inst = installed()
+        self.tbl.setRowCount(len(META))
+        for i, t in enumerate(META):
+            st = "системный" if t.get("core") else ("установлен" if t["name"] in inst else "удалён")
+            for c, v in enumerate((t["name"], st, t["desc"])):
+                self.tbl.setItem(i, c, QTableWidgetItem(v))
+        self.tbl.resizeColumnsToContents()
+
+    def names(self):
+        rows = {i.row() for i in self.tbl.selectedIndexes()}
+        return [META[r]["name"] for r in sorted(rows) if not META[r].get("core")]
+
+    def run(self, action, names):
+        r = subprocess.run(["pkexec", sys.executable, TOOLS, "apply", action] + names)
+        if r.returncode not in (0,):
+            QMessageBox.warning(self, "Ошибка", "Не удалось выполнить действие (нужны права администратора).")
+        self.fill()
+
+    def act(self, action):
+        n = self.names()
+        if not n:
+            QMessageBox.information(self, "Delete programs", "Выбери инструменты (системные не удаляются).")
+            return
+        self.run(action, n)
+
+    def all_install(self):
+        self.run("install", [t["name"] for t in META])
+
+
+app = QApplication(sys.argv)
+w = Win(); w.show()
+sys.exit(app.exec())

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Только live-режим: без паролей (автовход, sudo, polkit, без блокировки экрана).
+# (Те же файлы лежат в образе статически; установщик удаляет их из установленной системы.)
+grep -q 'boot=live' /proc/cmdline || exit 0
+U="$(getent passwd 1000 | cut -d: -f1)"; U="${U:-user}"
+
+echo "$U ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/nw-live; chmod 440 /etc/sudoers.d/nw-live
+mkdir -p /etc/sddm.conf.d
+printf '[Autologin]\nUser=%s\nSession=plasmax11\n' "$U" > /etc/sddm.conf.d/20-nw-live.conf
+mkdir -p /etc/polkit-1/rules.d
+cat > /etc/polkit-1/rules.d/49-nw-live.rules <<RULE
+polkit.addRule(function(action, subject) {
+    if (subject.user == "$U") { return polkit.Result.YES; }
+});
+RULE
+cp /etc/xdg/kscreenlockerrc.live /etc/xdg/kscreenlockerrc 2>/dev/null || true
+passwd -d "$U" >/dev/null 2>&1 || true    # пустой пароль на случай, если экран входа всё же покажется
+exit 0

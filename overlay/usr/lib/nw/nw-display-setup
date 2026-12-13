@@ -1,0 +1,29 @@
+#!/bin/sh
+# Перед входом: на реальном железе - Wayland, в виртуалке - X11 + программный рендер экрана входа.
+# Не live (установленная система): убрать live-привилегии, как бы ни ставили
+if ! grep -q 'boot=live' /proc/cmdline; then
+  rm -f /etc/sudoers.d/nw-live /etc/sddm.conf.d/20-nw-live.conf /etc/polkit-1/rules.d/49-nw-live.rules \
+        /etc/xdg/kscreenlockerrc /etc/xdg/kscreenlockerrc.live
+fi
+mkdir -p /etc/sddm.conf.d
+if systemd-detect-virt -q --vm 2>/dev/null; then VM=1; else VM=0; fi
+SESS=/usr/share/wayland-sessions/plasma.desktop; LIVE=plasma
+if [ $VM = 1 ] || [ ! -f "$SESS" ]; then SESS=/usr/share/xsessions/plasmax11.desktop; LIVE=plasmax11; fi
+if [ $VM = 1 ]; then
+  printf '[General]\nDisplayServer=x11\nGreeterEnvironment=QT_QUICK_BACKEND=software\n' > /etc/sddm.conf.d/15-nw-auto.conf
+else
+  printf '[General]\nDisplayServer=x11\n' > /etc/sddm.conf.d/15-nw-auto.conf
+fi
+# live: автовход в нужную сессию
+if grep -q 'boot=live' /proc/cmdline && [ -f /etc/sddm.conf.d/20-nw-live.conf ]; then
+  sed -i "s/^Session=.*/Session=$LIVE/" /etc/sddm.conf.d/20-nw-live.conf
+fi
+# сессия по умолчанию на экране входа (только пока пользователь сам не выбрал)
+mkdir -p /var/lib/sddm
+S=/var/lib/sddm/state.conf
+if [ ! -f $S ]; then printf '[Last]\nSession=%s\n' "$SESS" > $S
+elif ! grep -q '^Session=' $S; then
+  if grep -q '^\[Last\]' $S; then sed -i "/^\[Last\]/a Session=$SESS" $S; else printf '\n[Last]\nSession=%s\n' "$SESS" >> $S; fi
+fi
+chown -R sddm:sddm /var/lib/sddm 2>/dev/null || true
+exit 0

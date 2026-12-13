@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Установить NwLinux
+Name[en]=Install NwLinux
+Comment=Запустить установщик NwLinux
+Exec=/usr/lib/nw/nw-install
+Icon=nwlinux-logo
+Terminal=false
+Categories=System;

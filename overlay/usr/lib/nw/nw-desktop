@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Оформление, отличающее NwLinux от «чистой» KDE: док, кнопки окон слева, размытие, прозрачность.
+kw() { kwriteconfig6 "$@" 2>/dev/null || true; }
+kw --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnLeft "XIA"
+kw --file kwinrc --group org.kde.kdecoration2 --key ButtonsOnRight ""
+kw --file kwinrc --group Plugins --key blurEnabled true
+kw --file kwinrc --group Plugins --key wobblywindowsEnabled false
+kw --file kwinrc --group Compositing --key AllowTearing true
+kw --file kwinrc --group Plugins --key slidingpopupsEnabled true
+kw --file kdeglobals --group KDE --key AnimationDurationFactor 0.7
+kw --file kdeglobals --group General --key TerminalApplication konsole
+(qdbus6 org.kde.KWin /KWin reconfigure || qdbus org.kde.KWin /KWin reconfigure) >/dev/null 2>&1 || true
+js="$(cat /usr/lib/nw/nw-layout.js)"
+(qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js" \
+  || qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js") >/dev/null 2>&1 || true
+[[ -f "$HOME/.config/nw/panel.conf" ]] && /usr/lib/nw/nw-panel apply
+/usr/lib/nw/nw-mascot refresh || true

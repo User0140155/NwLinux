@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+# NwApps - меню приложений (три точки на панели): сетка приложений и «папки» как в GNOME/Ubuntu.
+import configparser, glob, locale, os, subprocess, sys
+
+from PyQt6.QtCore import Qt, QSize
+from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+from PyQt6.QtWidgets import (QApplication, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
+                             QScrollArea, QToolButton, QVBoxLayout, QWidget)
+
+DIRS = ["/usr/share/applications", "/usr/local/share/applications", "/var/lib/flatpak/exports/share/applications",
+        os.path.expanduser("~/.local/share/applications"), os.path.expanduser("~/.local/share/flatpak/exports/share/applications")]
+LANG = (os.environ.get("LANG", "en")[:2] or "en")
+
+# папка -> категории freedesktop (порядок важен: берётся первая подходящая)
+FOLDERS = [
+    ("Nw", ()),
+    ("Игры", ("Game",)),
+    ("Интернет", ("Network", "WebBrowser", "Email", "InstantMessaging", "Chat", "FileTransfer")),
+    ("Мультимедиа", ("AudioVideo", "Audio", "Video", "Player", "Recorder")),
+    ("Офис", ("Office", "WordProcessor", "Spreadsheet", "Presentation")),
+    ("Графика", ("Graphics", "Photography", "RasterGraphics", "VectorGraphics")),
+    ("Разработка", ("Development", "IDE", "TextEditor")),
+    ("Образование", ("Education", "Science")),
+    ("Система", ("System", "Monitor", "TerminalEmulator", "FileManager", "Settings", "PackageManager")),
+    ("Инструменты", ("Utility", "Archiving", "Calculator", "Accessibility")),
+]
+
+
+def load_apps():
+    apps = {}
+    for d in DIRS:
+        for path in glob.glob(os.path.join(d, "*.desktop")):
+            cp = configparser.RawConfigParser(strict=False, interpolation=None)
+            cp.optionxform = str
+            try:
+                cp.read(path, encoding="utf-8")
+                e = cp["Desktop Entry"]
+            except Exception:
+                continue
+            if e.get("Type") != "Application" or e.get("NoDisplay", "").lower() == "true" or e.get("Hidden", "").lower() == "true":
+                continue
+            only = e.get("OnlyShowIn")
+            if only and "KDE" not in only:
+                continue
+            name = e.get("Name[%s]" % LANG) or e.get("Name")
+            if not name:
+                continue
+            cats = [c for c in e.get("Categories", "").split(";") if c]
+            base = os.path.basename(path)
+            folder = "Другое"
+            if base.startswith("nw-") or base.lower().startswith("nw"):
+                folder = "Nw"
+            else:
+                for fname, fcats in FOLDERS:
+                    if any(c in cats for c in fcats):
+                        folder = fname
+                        break
+            apps[base] = dict(name=name, icon=e.get("Icon", "application-x-executable"), path=path, folder=folder,
+                              keywords=(e.get("Keywords[%s]" % LANG) or e.get("Keywords", "")).lower(),
+                              comment=(e.get("Comment[%s]" % LANG) or e.get("Comment", "")))
+    return sorted(apps.values(), key=lambda a: a["name"].lower())
+
+
+def icon_of(name):
+    ic = QIcon(name) if os.path.isabs(name) else QIcon.fromTheme(name)
+    return ic if not ic.isNull() else QIcon.fromTheme("application-x-executable")
+
+
+def launch(app):
+    subprocess.Popen(["gio", "launch", app["path"]], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+class Tile(QToolButton):
+    def __init__(self, text, icon, on_click, size=84):
+        super().__init__()
+        self.setIcon(icon); self.setIconSize(QSize(size, size)); self.setText(text)
+        self.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        self.setFixedSize(size + 56, size + 52)
+        self.setAutoRaise(True)
+        self.setStyleSheet("QToolButton{color:white;border-radius:14px;font-size:13px;padding:6px;}"
+                           "QToolButton:hover{background:rgba(124,200,255,60);}")
+        self.clicked.connect(on_click)
+
+
+def folder_icon(apps):
+    pm = QPixmap(84, 84); pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm); p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setBrush(QColor(255, 255, 255, 40)); p.setPen(Qt.PenStyle.NoPen); p.drawRoundedRect(0, 0, 84, 84, 18, 18)
+    for i, a in enumerate(apps[:4]):
+        x, y = 8 + (i % 2) * 36, 8 + (i // 2) * 36
+        p.drawPixmap(x, y, icon_of(a["icon"]).pixmap(32, 32))
+    p.end()
+    return QIcon(pm)
+
+
+class Launcher(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowFlags(Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.apps = load_apps()
+        self.folder = None
+        lay = QVBoxLayout(self); lay.setContentsMargins(60, 40, 60, 90)
+        top = QHBoxLayout(); lay.addLayout(top)
+        self.back = QPushButton("← Все приложения"); self.back.setFlat(True)
+        self.back.setStyleSheet("color:white;font-size:15px;"); self.back.clicked.connect(lambda: self.show_folder(None))
+        top.addWidget(self.back)
+        self.search = QLineEdit(); self.search.setPlaceholderText("Поиск приложений…"); self.search.setFixedWidth(420)
+        self.search.setStyleSheet("QLineEdit{background:rgba(255,255,255,40);color:white;border:1px solid rgba(124,200,255,150);"
+                                  "border-radius:16px;padding:8px 14px;font-size:16px;}")
+        self.search.textChanged.connect(self.refresh)
+        top.addStretch(1); top.addWidget(self.search); top.addStretch(1)
+        self.title = QLabel(""); self.title.setStyleSheet("color:white;font-size:22px;font-weight:bold;")
+        lay.addWidget(self.title)
+        self.scroll = QScrollArea(); self.scroll.setWidgetResizable(True); self.scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.scroll.setStyleSheet("background:transparent;")
+        self.holder = QWidget(); self.holder.setStyleSheet("background:transparent;")
+        self.grid = QGridLayout(self.holder); self.grid.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
+        self.scroll.setWidget(self.holder); lay.addWidget(self.scroll, 1)
+        self.refresh()
+        self.search.setFocus()
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.fillRect(self.rect(), QColor(8, 20, 36, 225))
+
+    def mousePressEvent(self, e):
+        self.close()
+
+    def keyPressEvent(self, e):
+        if e.key() == Qt.Key.Key_Escape:
+            if self.folder or self.search.text():
+                self.search.clear(); self.show_folder(None)
+            else:
+                self.close()
+        elif e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and self.search.text():
+            r = self.matches()
+            if r:
+                launch(r[0]); self.close()
+        else:
+            super().keyPressEvent(e)
+
+    def matches(self):
+        q = self.search.text().strip().lower()
+        return [a for a in self.apps if q in a["name"].lower() or q in a["keywords"] or q in a["comment"].lower()]
+
+    def show_folder(self, f):
+        self.folder = f; self.refresh()
+
+    def clear(self):
+        while self.grid.count():
+            w = self.grid.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+
+    def refresh(self):
+        self.clear()
+        q = self.search.text().strip()
+        cols = max(4, (self.width() - 160) // 150) if self.width() > 300 else 8
+        items = []
+        if q:
+            self.title.setText("Результаты поиска"); self.back.setVisible(False)
+            for a in self.matches():
+                items.append(Tile(a["name"], icon_of(a["icon"]), lambda _, a=a: (launch(a), self.close())))
+        elif self.folder:
+            self.title.setText(self.folder); self.back.setVisible(True)
+            for a in self.apps:
+                if a["folder"] == self.folder:
+                    items.append(Tile(a["name"], icon_of(a["icon"]), lambda _, a=a: (launch(a), self.close())))
+        else:
+            self.title.setText("Приложения"); self.back.setVisible(False)
+            order = [f for f, _ in FOLDERS] + ["Другое"]
+            for f in order:
+                members = [a for a in self.apps if a["folder"] == f]
+                if members:
+                    items.append(Tile("%s (%d)" % (f, len(members)), folder_icon(members), lambda _, f=f: self.show_folder(f)))
+        for i, w in enumerate(items):
+            self.grid.addWidget(w, i // cols, i % cols)
+
+
+def main():
+    app = QApplication(sys.argv)
+    w = Launcher(); w.showFullScreen()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

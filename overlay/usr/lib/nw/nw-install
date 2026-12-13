@@ -1,0 +1,35 @@
+#!/bin/sh
+# Запуск Calamares «как в Debian»: sudo -E, без диалога сбоев KDE.
+# Уровни: full (наши настройки) → lite (стандартные + брендинг NwLinux) → stock (чистый Debian).
+# Быстрый сбой уровня → следующий. Рабочий уровень запоминается на сессию.
+exec 9>/tmp/nw-install.lock
+flock -n 9 || exit 0
+LOG=/tmp/nw-install.log; TIER=/tmp/nw-install.tier
+: > "$LOG"
+i=0
+while [ $i -lt 40 ] && ! pgrep -x plasmashell >/dev/null 2>&1; do i=$((i+1)); sleep 1; done
+sleep 3
+order="full lite stock stock"
+[ -f "$TIER" ] && order="$(cat "$TIER") stock"
+for cfg in $order; do
+  case $cfg in
+    full) dir=/usr/share/nw/calamares ;;
+    lite) dir=/usr/share/nw/calamares-lite ;;
+    *)    dir= ;;
+  esac
+  if [ -n "$dir" ] && [ ! -f "$dir/settings.conf" ]; then echo "=== $cfg: нет настроек, пропуск ===" >> "$LOG"; continue; fi
+  echo "=== попытка: $cfg ===" >> "$LOG"
+  t0=$(date +%s)
+  if [ -n "$dir" ]; then sudo -E env KDE_DEBUG=1 calamares -c "$dir" >> "$LOG" 2>&1
+  else sudo -E env KDE_DEBUG=1 calamares >> "$LOG" 2>&1; fi
+  rc=$?
+  dt=$(( $(date +%s) - t0 ))
+  echo "=== код выхода $rc за ${dt}с ===" >> "$LOG"
+  [ $dt -ge 25 ] && echo "$cfg" > "$TIER"
+  [ $rc -eq 0 ] && exit 0
+  [ $dt -ge 40 ] && [ $rc -lt 128 ] && exit $rc
+  sleep 2
+done
+command -v kdialog >/dev/null && kdialog --title "NwLinux" --error \
+  "Установщик не запустился.\nЛог: /tmp/nw-install.log\n\n$(tail -n 8 "$LOG")" 2>/dev/null
+exit 1

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Панель NwLinux
+Name[en]=NwLinux Panel
+Comment=Положение, длина, толщина и скрытие панели
+Exec=/usr/lib/nw/nw-panel
+Icon=configure-toolbars
+Categories=Settings;DesktopSettings;Qt;KDE;

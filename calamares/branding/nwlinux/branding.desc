@@ -1,0 +1,30 @@
+---
+componentName: nwlinux
+
+strings:
+    productName:         NwLinux
+    shortProductName:    NwLinux
+    version:             0.0.1
+    shortVersion:        0.0.1
+    versionedName:       NwLinux 0.0.1
+    shortVersionedName:  NwLinux 0.0.1
+    bootloaderEntryName: NwLinux
+    productUrl:          https://github.com/User0140155/NwLinux
+    supportUrl:          https://github.com/User0140155/NwLinux/issues
+    knownIssuesUrl:      https://github.com/User0140155/NwLinux/issues
+    releaseNotesUrl:     https://github.com/User0140155/NwLinux/releases
+    donateUrl:           https://github.com/User0140155
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "icon.png"
+    productWelcome:      "welcome.svg"
+
+slideshow:               "show.qml"
+slideshowAPI: 2
+
+style:
+   sidebarBackground:    "#0f2238"
+   sidebarText:          "#ffffff"
+   sidebarTextSelect:    "#7cc8ff"
+   sidebarTextHighlight: "#1f4a75"

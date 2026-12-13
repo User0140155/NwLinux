@@ -1,0 +1,8 @@
+[services][nw-sysmonitor.desktop]
+_launch=Ctrl+Shift+Esc
+
+[services][nw-panel-toggle.desktop]
+_launch=Meta+Shift+P
+
+[services][nw-apps.desktop]
+_launch=Meta+A

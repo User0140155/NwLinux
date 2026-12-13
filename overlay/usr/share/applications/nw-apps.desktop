@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Приложения
+Name[en]=Applications
+Comment=Все приложения по папкам
+Exec=/usr/lib/nw/nw-apps
+Icon=nw-apps
+Categories=System;

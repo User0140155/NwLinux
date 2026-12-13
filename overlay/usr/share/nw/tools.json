@@ -1,0 +1,13 @@
+[
+  {"name": "nwapp",     "desc": "Установка Firefox, Chromium, VLC, Steam и других приложений"},
+  {"name": "nwgame",    "desc": "Запуск игр с оптимизацией (GameMode, FPS-оверлей)"},
+  {"name": "nwnet",     "desc": "Диагностика и починка интернета (Wi-Fi, кабель, DNS)"},
+  {"name": "nwupdate",  "desc": "Обновление системы и Flatpak одной командой"},
+  {"name": "nwclean",   "desc": "Безопасная очистка кэша и логов"},
+  {"name": "nwbackup",  "desc": "Инкрементальные резервные копии"},
+  {"name": "nwiso",     "desc": "Добавление файлов в один ISO-образ"},
+  {"name": "nwsandbox", "desc": "Одноразовый терминал: система не меняется"},
+  {"name": "nwpac",     "desc": "pacman (Arch) в изолированной папке"},
+  {"name": "nwinfo",    "desc": "Сводка о системе"},
+  {"name": "NwLinux",   "desc": "Версия, название, ссылки, логотип (команда NwOS - то же)", "core": true}
+]

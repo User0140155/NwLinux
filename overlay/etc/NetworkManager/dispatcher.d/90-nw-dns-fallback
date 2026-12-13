@@ -1,0 +1,11 @@
+#!/bin/sh
+# NwLinux: если IP-связь есть, а DNS молчит (кривой роутер/провайдер) - добавляем запасные DNS.
+[ "$2" = "up" ] || [ "$2" = "dhcp4-change" ] || [ "$2" = "connectivity-change" ] || exit 0
+(
+  sleep 4
+  ping -c1 -W2 1.1.1.1 >/dev/null 2>&1 || exit 0
+  getent hosts debian.org >/dev/null 2>&1 && exit 0
+  [ -L /etc/resolv.conf ] && { rm -f /etc/resolv.conf; : > /etc/resolv.conf; }
+  grep -q '^nameserver 1.1.1.1' /etc/resolv.conf 2>/dev/null || printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\nnameserver 8.8.8.8\n' >> /etc/resolv.conf
+) >/dev/null 2>&1 &
+exit 0

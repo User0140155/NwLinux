@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NwPet
+Name[ru]=NwPet - питомец nwfoxi
+Comment=Питомец nwfoxi на рабочем столе
+Exec=/usr/lib/nw/nw-pet
+Icon=nwfoxi
+Categories=Utility;Game;
+Keywords=pet;fox;nwfoxi;питомец;лиса;

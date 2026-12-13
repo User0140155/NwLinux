@@ -1,0 +1,12 @@
+[Unit]
+Description=NwLinux live session setup (sudo, autologin, polkit)
+ConditionKernelCommandLine=boot=live
+After=local-fs.target
+Before=display-manager.service sddm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nw/nw-live-setup
+
+[Install]
+WantedBy=multi-user.target

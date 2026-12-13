@@ -1,0 +1,31 @@
+# ===== Инструменты, которые ставятся в систему при сборке =====
+# pacman ставится отдельным хуком 0200 (необязательно: если пакета нет, сборка не падает)
+# Сборка из исходников
+build-essential
+pkg-config
+cmake
+# Разработка и работа в терминале
+git
+neovim
+tmux
+jq
+ripgrep
+fd-find
+btop
+tree
+unzip
+zip
+p7zip-full
+openssh-client
+bash-completion
+python3-pip
+python3-venv
+# Сеть и диагностика
+curl
+wget
+dnsutils
+traceroute
+pciutils
+usbutils
+lm-sensors
+smartmontools

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Delete programs
+Name[ru]=Delete programs - инструменты Nw
+Comment=Удалить или скачать инструменты Nw
+Exec=/usr/lib/nw/nw-programs
+Icon=applications-other
+Categories=System;Settings;
+Keywords=tools;remove;install;удалить;программы;

@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+# NwGuide - окно с гайдами NwLinux. Рассказывает Tux.
+#   nw-guide           открыть
+#   nw-guide --first   первый запуск (после закрытия в live предлагается установка)
+import os, subprocess, sys
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QPixmap
+from PyQt6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QListWidget, QPushButton,
+                             QTextBrowser, QVBoxLayout, QWidget)
+
+LIVE = "boot=live" in open("/proc/cmdline").read()
+def mascot():
+    try:
+        return subprocess.run(["/usr/lib/nw/nw-mascot", "effective"], capture_output=True, text=True, timeout=5).stdout.strip() or "tux"
+    except Exception:
+        return "tux"
+
+
+class Clickable(QLabel):
+    """Талисман: клик переключает NwFoxi ↔ Tux (выбор сохраняется)."""
+    def __init__(self, on_click):
+        super().__init__()
+        self.on_click = on_click
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Нажми на меня :)")
+
+    def mousePressEvent(self, e):
+        self.on_click()
+
+PRE = 'style="background-color:#1e1e2a;color:#f0e8f5;padding:6px;"'
+
+
+def code(s):
+    return f"<pre {PRE}>{s}</pre>"
+
+
+PAGES = [
+    ("Добро пожаловать",
+     "Привет! Я {me}. Покажу, как пользоваться NwLinux. Листай слева направо!",
+     """<h2>Добро пожаловать в NwLinux</h2>
+<p>NwLinux - лёгкая и красивая система на основе Debian с рабочим столом <b>KDE Plasma</b>,
+оформленным по-своему. Всё настроено сразу: темы, терминал, инструменты <b>Nw</b>.</p>
+<ul><li>Слева выбирай темы гайда.</li><li>Гайд можно открыть в любой момент: меню приложений → <b>NwGuide</b> или команда <code>nwguide</code>.</li></ul>"""),
+    ("Live-режим и установка",
+     "Сейчас ты можешь просто осмотреться. Диск никто не трогает, пока ты сам не нажмёшь «Установить».",
+     """<h2>Live-режим</h2>
+<p>Если система запущена с флешки или ISO - это <b>live-режим</b>. Все изменения хранятся в памяти
+и пропадают после перезагрузки. Диски компьютера не изменяются.</p>
+<h3>Установка</h3>
+<ol><li>Запусти значок <b>«Установить NwLinux»</b> на рабочем столе (его можно закрыть и вернуться позже).</li>
+<li>Выбери язык, регион и раскладку.</li>
+<li>Отметь инструменты Nw, которые нужны.</li>
+<li>Выбери диск: <b>«Установить рядом»</b> (dual-boot с Windows) или <b>«Стереть диск»</b> (ext4 или другая ФС).</li>
+<li>Задай имя и пароль (подойдёт любой, даже <code>1</code>).</li>
+<li>Проверь «Сводку» и нажми <b>«Установить»</b> - только тогда диск изменится.</li>
+<li>В конце можно перезагрузиться или остаться в live.</li></ol>
+<p><b>Совет:</b> сделай копию важных данных перед установкой, особенно для dual-boot.</p>"""),
+    ("Рабочий стол и клавиши",
+     "Вот самые нужные клавиши. Ctrl+Shift+Esc - монитор ресурсов, если что-то тормозит.",
+     """<h2>Рабочий стол</h2>
+<p>Снизу - плавающий док: кнопка меню, закреплённые Firefox и Konsole, значки запущенных программ, трей и часы.</p>
+<table border="0" cellpadding="4">
+<tr><td><b>Ctrl+Shift+Esc</b></td><td>монитор ресурсов</td></tr>
+<tr><td><b>Meta (Win)</b></td><td>меню приложений / поиск</td></tr>
+<tr><td><b>Alt+Space</b></td><td>быстрый запуск (KRunner)</td></tr>
+<tr><td><b>Alt+Tab</b></td><td>переключение окон</td></tr>
+<tr><td><b>Ctrl+Alt+T</b></td><td>терминал (Konsole)</td></tr>
+<tr><td><b>Meta+D</b></td><td>показать рабочий стол</td></tr>
+<tr><td><b>Print</b></td><td>снимок экрана</td></tr></table>"""),
+    ("Темы и цвета",
+     "Не нравится цвет? Поменяй! Я люблю розовый, но можно любой.",
+     """<h2>Темы и цвета</h2>
+<p>Откройте <b>«Оформление NwLinux»</b> в меню (или команда <code>nw-theme</code>):</p>
+<ul><li>стиль: Дефолт, Тёмная, Светлая, Алмазный, Неоновый, Фурри;</li>
+<li>цвет акцента: розовый, синий, голубой, зелёный, оранжевый, красный, фиолетовый, жёлтый или свой;</li>
+<li>прозрачность терминала (по умолчанию 45%).</li></ul>
+<p>Из консоли:</p>""" + code("nw-theme neon\nnw-theme accent blue\nnw-theme terminal 30")),
+    ("Панель, игры, сеть",
+     "Панель можно двигать и растягивать, а если пропал интернет - есть nwnet!",
+     """<h2>Панель</h2>
+<p>Меню → <b>«Панель NwLinux»</b> (или <code>nw-panel</code>): положение (снизу, сверху, слева, справа), длина, толщина, скрытие, плавающая/прижатая.</p>
+<ul><li>По умолчанию панель плавающая снизу и <b>прячется, только если окно или игра её перекрывает</b>.</li>
+<li>Слева или справа она растягивается на весь экран, как в Ubuntu.</li></ul>"""
+     + code("nw-panel position left\nnw-panel length 80\nnw-panel size 64\nnw-panel hide off    # всегда видна\nnw-panel reset")
+     + """<p><b>Meta+Shift+P</b> - быстро скрыть или показать панель.</p>
+<h2>Игры</h2>
+<ul><li><code>nwgame команда</code> - запуск через GameMode, <code>nwgame --hud команда</code> - с FPS-оверлеем, <code>nwgame info</code> - видеокарта и Vulkan.</li>
+<li>Установить игры: <code>nwapp steam</code>, <code>nwapp supertuxkart</code>, <code>nwapp lutris</code>.</li>
+<li>В виртуальной машине нет 3D-ускорения - FPS будет низким.</li></ul>
+<h2>Интернет</h2>
+<ul><li>Кабель, Wi-Fi, USB-модем и тетеринг телефона работают через значок сети в трее.</li>
+<li>Нет интернета? <code>nwnet</code> покажет состояние, <code>nwnet fix</code> попробует всё починить, <code>nwnet wifi</code> - список сетей.</li></ul>"""),
+    ("NwOS Settings и меню",
+     "Здесь можно настроить всё до неузнаваемости. А ещё нажми на меня - вдруг что-то случится?",
+     """<h2>NwOS Settings</h2>
+<p>Меню → <b>NwOS Settings</b> (или <code>nw-settings</code>):</p>
+<ul><li><b>Оформление:</b> стиль, цвет акцента (любой), талисман, обои, иконки, курсор, шрифт;</li>
+<li><b>Панель:</b> положение, длина, толщина, скрытие;</li>
+<li><b>Терминал:</b> прозрачность, размер шрифта;</li>
+<li><b>Fastfetch:</b> ASCII-логотип (NwLinux, Tux, NwFoxi или свой арт);</li>
+<li><b>Анимации и лёгкость:</b> скорость, эффекты, лёгкий режим;</li>
+<li><b>Загрузка:</b> меню GRUB, загрузочная анимация, фон;</li>
+<li><b>Профиль:</b> экспорт и импорт всех настроек одним файлом.</li></ul>
+<h2>Меню приложений</h2>
+<p>Три точки на панели (или <b>Meta+A</b>): все приложения по папкам - Nw, Игры, Интернет, Мультимедиа, Офис, Графика, Разработка, Система, Инструменты. Сверху поиск, Esc - назад.</p>
+<h2>Талисман</h2>
+<p>В теме «Фурри» на кнопке меню и здесь живёт NwFoxi, в остальных - Tux. Нажми на талисмана в этом окне, чтобы поменять его (выбор запоминается), и ещё раз - чтобы вернуть.</p>"""),
+    ("Основы консоли",
+     "Консоль - это просто текстовый способ говорить с системой. Не бойся, я рядом!",
+     """<h2>Консоль для начинающих</h2>
+<p>Открой <b>Konsole</b> (Ctrl+Alt+T). Основные команды:</p>""" + code(
+"pwd            где я сейчас\nls -la         список файлов\ncd папка       перейти в папку (cd .. - назад, cd ~ - домой)\n"
+"mkdir имя      создать папку\ncp a b         копировать\nmv a b         переместить / переименовать\nrm файл        удалить файл (rm -r - папку)\n"
+"cat файл       показать содержимое\nnano файл      простой редактор\nman команда    справка\ngrep слово файл  поиск в тексте\nsudo команда   выполнить от имени администратора") +
+"""<h3>Полезные приёмы</h3>
+<ul><li><b>Tab</b> - автодополнение, <b>↑</b> - прошлая команда, <b>Ctrl+C</b> - остановить программу.</li>
+<li>Опасные команды вроде <code>sudo rm -rf /</code> в NwLinux блокируются, но всё равно думай, что вводишь.</li></ul>"""),
+    ("Установка программ",
+     "Программы можно ставить по-разному. Самый простой путь - nwapp или магазин Discover.",
+     """<h2>Как устанавливать программы</h2>
+<h3>1. Магазин Discover</h3><p>Меню → <b>Discover</b>: ищи и жми «Установить» (Flatpak/Flathub уже подключён).</p>
+<h3>2. NwApp</h3><p>Firefox, Chromium, VLC, GIMP и другое одной командой:</p>""" + code("nwapp            # меню выбора\nnwapp firefox") +
+"""<h3>3. apt (пакеты Debian)</h3>""" + code("sudo apt update\nsudo apt install vlc\nsudo apt remove vlc\napt search слово") +
+"""<h3>4. Flatpak</h3>""" + code("flatpak install flathub org.telegram.desktop") +
+"""<h3>5. pacman (Arch) - NwPac</h3><p>Пакеты Arch ставятся в отдельную папку, не ломая систему:</p>""" + code("nwpac init\nnwpac -S имя_пакета") +
+"""<h3>6. Файл .deb</h3>""" + code("sudo apt install ./программа.deb") +
+"""<p>Не качай программы с сомнительных сайтов и из непонятных репозиториев - пользуйся способами выше.</p>"""),
+    ("Инструменты Nw",
+     "Это мои любимые штуки! Вводи названия в терминале.",
+     """<h2>Инструменты Nw</h2>
+<table border="0" cellpadding="4">
+<tr><td><b>nw-settings</b></td><td>центр настройки (оформление, панель, загрузка…)</td></tr>
+<tr><td><b>nwnet</b></td><td>диагностика и починка интернета</td></tr>
+<tr><td><b>nwgame</b></td><td>запуск игр с оптимизацией</td></tr>
+<tr><td><b>nwapp</b></td><td>установка популярных программ</td></tr>
+<tr><td><b>nwupdate</b></td><td>обновить систему и Flatpak</td></tr>
+<tr><td><b>nwclean</b></td><td>безопасная очистка кэша и логов</td></tr>
+<tr><td><b>nwbackup</b></td><td>резервные копии</td></tr>
+<tr><td><b>nwiso</b></td><td>собрать файлы в один ISO</td></tr>
+<tr><td><b>nwsandbox</b></td><td>одноразовый терминал: система не меняется</td></tr>
+<tr><td><b>nwpac</b></td><td>pacman (Arch) в отдельной папке</td></tr>
+<tr><td><b>nwinfo</b></td><td>сведения о системе</td></tr>
+<tr><td><b>NwLinux</b></td><td>версия и ссылки</td></tr></table>"""),
+    ("С чего начать",
+     "Готово! Обнови систему, поставь любимые программы и наслаждайся.",
+     """<h2>Первые шаги</h2>
+<ol><li>Подключись к сети (значок в трее).</li>
+<li>Обнови систему: <code>nwupdate</code>.</li>
+<li>Поставь нужные программы: <code>nwapp</code> или Discover.</li>
+<li>Выбери тему и цвет: «Оформление NwLinux».</li>
+<li>Если что-то ломается - открой монитор ресурсов (Ctrl+Shift+Esc) или напиши в Issues на GitHub.</li></ol>"""),
+    ("О системе и ссылки",
+     "NwLinux - молодая система (0.0.1 Alpha). Заглядывай на GitHub!",
+     """<h2>NwLinux 0.0.1 (Alpha)</h2>
+<p>Основа: Debian · Рабочий стол: KDE Plasma · Версия и ссылки: команда <code>NwLinux</code></p>
+<ul><li><a href="https://github.com/User0140155">github.com/User0140155</a> - профиль</li>
+<li><a href="https://github.com/User0140155/NwOS/">NwOS</a> - прошлая ОС</li>
+<li><a href="https://github.com/User0140155/NwLinux/">NwLinux</a> - текущая ОС: Linux-версия</li></ul>
+<p>Талисманы: NwFoxi (NwLinux) и Tux - талисман Linux (автор Larry Ewing). Нажми на талисмана в гиде - он поменяется (и запомнится).</p>"""),
+]
+
+
+class Guide(QWidget):
+    def __init__(self, first):
+        super().__init__()
+        self.first = first
+        self.setWindowTitle("NwGuide - гайд NwLinux")
+        self.resize(980, 660)
+        root = QHBoxLayout(self)
+        self.nav = QListWidget(); self.nav.setFixedWidth(210)
+        for t, _, _ in PAGES:
+            self.nav.addItem(t)
+        root.addWidget(self.nav)
+
+        right = QVBoxLayout(); root.addLayout(right, 1)
+        top = QHBoxLayout(); right.addLayout(top)
+        self.tux = Clickable(self.toggle_mascot)
+        top.addWidget(self.tux)
+        self.set_mascot(mascot())
+        self.bubble = QLabel(); self.bubble.setWordWrap(True)
+        self.bubble.setStyleSheet("background: palette(alternate-base); border: 2px solid palette(highlight);"
+                                  "border-radius: 14px; padding: 14px; font-size: 15px;")
+        top.addWidget(self.bubble, 1)
+        self.view = QTextBrowser(); self.view.setOpenExternalLinks(True)
+        right.addWidget(self.view, 1)
+
+        row = QHBoxLayout(); right.addLayout(row)
+        self.back = QPushButton("← Назад"); self.next = QPushButton("Далее →")
+        row.addWidget(self.back); row.addStretch(1)
+        if LIVE:
+            inst = QPushButton("Установить NwLinux"); inst.clicked.connect(self.install); row.addWidget(inst)
+        close = QPushButton("Закрыть"); close.clicked.connect(self.close); row.addWidget(close)
+        row.addWidget(self.next)
+        self.back.clicked.connect(lambda: self.go(self.nav.currentRow() - 1))
+        self.next.clicked.connect(lambda: self.go(self.nav.currentRow() + 1))
+        self.nav.currentRowChanged.connect(self.show_page)
+        self.nav.setCurrentRow(0)
+
+    def set_mascot(self, m):
+        self.me = m
+        pm = QPixmap("/usr/share/nw/%s.png" % ("nwfoxi" if m == "nwfoxi" else "tux"))
+        if not pm.isNull():
+            self.tux.setPixmap(pm.scaledToHeight(150, Qt.TransformationMode.SmoothTransformation))
+        if hasattr(self, "say"):
+            self.bubble.setText(self.say.replace("{me}", "NwFoxi" if m == "nwfoxi" else "Tux"))
+
+    def toggle_mascot(self):
+        try:
+            out = subprocess.run(["/usr/lib/nw/nw-mascot", "toggle"], capture_output=True, text=True, timeout=10).stdout.strip()
+        except Exception:
+            out = "tux" if self.me == "nwfoxi" else "nwfoxi"
+        self.set_mascot(out.splitlines()[-1] if out else self.me)
+
+    def go(self, i):
+        if 0 <= i < len(PAGES):
+            self.nav.setCurrentRow(i)
+
+    def show_page(self, i):
+        if i < 0:
+            return
+        _, say, html = PAGES[i]
+        self.say = say
+        self.bubble.setText(say.replace("{me}", "NwFoxi" if self.me == "nwfoxi" else "Tux")); self.view.setHtml(html)
+        self.back.setEnabled(i > 0); self.next.setEnabled(i < len(PAGES) - 1)
+
+    def install(self):
+        subprocess.Popen(["/usr/lib/nw/nw-install"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        self.first = False
+        self.close()
+
+
+def main():
+    app = QApplication(sys.argv)
+    g = Guide("--first" in sys.argv)
+    g.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

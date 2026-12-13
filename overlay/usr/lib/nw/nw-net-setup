@@ -1,0 +1,7 @@
+#!/bin/sh
+# Перед NetworkManager: снять программную блокировку радио, починить /etc/resolv.conf, подгрузить драйверы USB-сетей.
+rfkill unblock wifi wwan 2>/dev/null
+if [ -L /etc/resolv.conf ] && [ ! -e /etc/resolv.conf ]; then rm -f /etc/resolv.conf; fi
+if [ ! -s /etc/resolv.conf ]; then printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > /etc/resolv.conf; fi
+for m in r8169 r8152 cdc_ether rndis_host cdc_ncm ipheth; do modprobe -q "$m" 2>/dev/null; done
+exit 0

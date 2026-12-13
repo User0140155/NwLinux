@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# nw-mascot - талисман системы: NwFoxi или Tux.
+#   nw-mascot status | nwfoxi | tux | auto | toggle | refresh
+# auto: NwFoxi в «Фурри-стиле», в остальных темах - Tux. Выбор вручную сохраняется.
+CFG="$HOME/.config/nw"; mkdir -p "$CFG"
+choice() { local c; c="$(cat "$CFG/mascot" 2>/dev/null || echo auto)"; [[ $c == furry ]] && c=nwfoxi; echo "$c"; }
+effective() {
+  case "$(choice)" in
+    nwfoxi|tux) choice ;;
+    *) [[ "$(cat "$CFG/theme" 2>/dev/null || cat /etc/nw/theme 2>/dev/null || echo furry)" == furry ]] && echo nwfoxi || echo tux ;;
+  esac
+}
+refresh() {
+  local m ic; m="$(effective)"; [[ $m == nwfoxi ]] && ic=nwfoxi || ic=nwlinux-tux
+  local js="var ps = panels(); for (var i = 0; i < ps.length; i++) { var ws = ps[i].widgets(); for (var j = 0; j < ws.length; j++) {
+ if (ws[j].type == 'org.kde.plasma.kickoff') { ws[j].currentConfigGroup = ['General']; ws[j].writeConfig('icon', '$ic'); try { ws[j].reloadConfig(); } catch (e) {} } } }"
+  (qdbus6 org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js" \
+    || qdbus org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript "$js") >/dev/null 2>&1
+}
+case "${1:-status}" in
+  status)  echo "выбор: $(choice), сейчас: $(effective)" ;;
+  nwfoxi|tux|auto) echo "$1" > "$CFG/mascot"; refresh ;;
+  toggle)  [[ "$(effective)" == nwfoxi ]] && echo tux > "$CFG/mascot" || echo nwfoxi > "$CFG/mascot"; refresh; effective ;;
+  refresh) refresh ;;
+  effective) effective ;;
+  *) sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

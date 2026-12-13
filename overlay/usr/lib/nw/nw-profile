@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# nw-profile - экспорт/импорт ВСЕХ настроек оформления NwLinux в один файл.
+#   nw-profile export [файл.nwprofile]     (по умолчанию ~/NwLinux-profile.nwprofile)
+#   nw-profile import файл.nwprofile
+FILES=(.config/nw .config/kdeglobals .config/kwinrc .config/konsolerc .local/share/konsole .local/share/color-schemes
+       .config/fastfetch .config/plasma-org.kde.plasma.desktop-appletsrc .config/plasmashellrc .config/kcminputrc
+       .config/kglobalshortcutsrc .config/baloofilerc .local/share/nw)
+cd "$HOME" || exit 1
+case "${1:-}" in
+  export)
+    out="${2:-$HOME/NwLinux-profile.nwprofile}"
+    ex=(); for f in "${FILES[@]}"; do [[ -e $f ]] && ex+=("$f"); done
+    tar czf "$out" "${ex[@]}" && echo "Сохранено: $out" ;;
+  import)
+    [[ -f ${2:-} ]] || { echo "Файл не найден"; exit 1; }
+    tar xzf "$2" -C "$HOME" && echo "Импортировано. Перезапускаю оболочку…"
+    (kquitapp6 plasmashell; sleep 1; kstart plasmashell) >/dev/null 2>&1 & ;;
+  *) sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

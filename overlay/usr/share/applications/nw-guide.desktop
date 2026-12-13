@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NwGuide
+Name[ru]=NwGuide - гайд по NwLinux
+Comment=Гайды: установка, консоль, программы, начало работы
+Exec=/usr/lib/nw/nw-guide
+Icon=nwlinux-tux
+Categories=System;Documentation;

@@ -1,0 +1,310 @@
+#!/usr/bin/env python3
+# NwOS Settings - центр настройки NwLinux: оформление, панель, терминал, fastfetch, анимации, загрузка, профили.
+import glob, os, subprocess, sys
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QFileDialog, QFormLayout, QGroupBox,
+                             QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QSlider, QSpinBox,
+                             QTabWidget, QVBoxLayout, QWidget)
+
+HOME = os.path.expanduser("~")
+CFG = os.path.join(HOME, ".config", "nw")
+NW = "/usr/lib/nw"
+LIVE = "boot=live" in open("/proc/cmdline").read()
+
+
+def run(*cmd, root=False, wait=True):
+    if root:
+        cmd = ("pkexec",) + cmd
+    try:
+        if wait:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            return (r.stdout + r.stderr).strip()
+        subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except Exception as e:
+        return str(e)
+    return ""
+
+
+def read(path, default=""):
+    try:
+        return open(path).read().strip()
+    except Exception:
+        return default
+
+
+def kread(f, g, k, d=""):
+    return run("kreadconfig6", "--file", f, "--group", g, "--key", k) or d
+
+
+def kwrite(f, g, k, v):
+    run("kwriteconfig6", "--file", f, "--group", g, "--key", k, str(v))
+
+
+def reload_kwin():
+    run("qdbus6", "org.kde.KWin", "/KWin", "reconfigure")
+
+
+def row(label, widget):
+    return label, widget
+
+
+class Page(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.form = QFormLayout(self)
+        self.form.setLabelAlignment(Qt.AlignmentFlag.AlignRight)
+
+    def add(self, label, w):
+        self.form.addRow(label, w)
+        return w
+
+    def btn(self, text, fn):
+        b = QPushButton(text); b.clicked.connect(fn); return b
+
+    def note(self, text):
+        l = QLabel(text); l.setWordWrap(True); l.setStyleSheet("color: gray;"); self.form.addRow(l)
+
+    def info(self, text):
+        QMessageBox.information(self, "NwOS Settings", text or "Готово.")
+
+
+def themes(kind):
+    out = []
+    for d in sorted(glob.glob("/usr/share/icons/*") + glob.glob(os.path.join(HOME, ".local/share/icons/*"))):
+        if not os.path.exists(os.path.join(d, "index.theme")):
+            continue
+        n = os.path.basename(d)
+        is_cursor = os.path.isdir(os.path.join(d, "cursors"))
+        if (kind == "cursor") == is_cursor and n not in ("hicolor", "default", "locolor"):
+            out.append(n)
+    return out
+
+
+class Look(Page):
+    def __init__(self):
+        super().__init__()
+        self.theme = self.add("Стиль рабочего стола", QComboBox())
+        for k, t in [("default", "Дефолт система"), ("dark", "Тёмная современная"), ("light", "Светлая"),
+                     ("diamond", "Алмазный стиль"), ("neon", "Неоновый стиль"), ("furry", "Фурри-стиль")]:
+            self.theme.addItem(t, k)
+        cur = read(os.path.join(CFG, "theme"), read("/etc/nw/theme", "furry"))
+        self.theme.setCurrentIndex(max(0, self.theme.findData(cur)))
+        self.add("", self.btn("Применить стиль", lambda: self.info(run(NW + "/nw-theme", self.theme.currentData()))))
+
+        self.accent = self.add("Цвет акцента", QComboBox())
+        for k, t in [("reset", "По умолчанию для стиля"), ("blue", "Синий"), ("cyan", "Голубой"), ("green", "Зелёный"),
+                     ("pink", "Розовый"), ("purple", "Фиолетовый"), ("orange", "Оранжевый"), ("red", "Красный"),
+                     ("yellow", "Жёлтый")]:
+            self.accent.addItem(t, k)
+        h = QHBoxLayout()
+        h.addWidget(self.btn("Применить цвет", lambda: run(NW + "/nw-theme", "accent", self.accent.currentData())))
+        h.addWidget(self.btn("Свой цвет…", self.custom))
+        w = QWidget(); w.setLayout(h); self.add("", w)
+
+        self.mascot = self.add("Талисман", QComboBox())
+        for k, t in [("auto", "Авто (NwFoxi в фурри-стиле, иначе Tux)"), ("nwfoxi", "NwFoxi"), ("tux", "Tux")]:
+            self.mascot.addItem(t, k)
+        self.mascot.setCurrentIndex(max(0, self.mascot.findData(read(os.path.join(CFG, "mascot"), "auto").replace("furry", "nwfoxi"))))
+        self.mascot.activated.connect(lambda _: run(NW + "/nw-mascot", self.mascot.currentData()))
+
+        self.add("Обои", self.btn("Выбрать картинку…", self.wall))
+        self.icons = self.add("Иконки", QComboBox()); self.icons.addItems(themes("icons"))
+        self.icons.setCurrentText(kread("kdeglobals", "Icons", "Theme", "Papirus-Dark"))
+        self.icons.activated.connect(lambda _: (kwrite("kdeglobals", "Icons", "Theme", self.icons.currentText()),
+                                                run("qdbus6", "org.kde.KGlobalSettings", "/KGlobalSettings",
+                                                    "org.kde.KGlobalSettings.notifyChange", "4", "0")))
+        self.cursor = self.add("Курсор", QComboBox()); self.cursor.addItems(themes("cursor"))
+        self.cursor.activated.connect(lambda _: run("plasma-apply-cursortheme", self.cursor.currentText()))
+        self.fsize = self.add("Размер шрифта интерфейса", QSpinBox()); self.fsize.setRange(8, 18); self.fsize.setValue(10)
+        self.add("", self.btn("Применить шрифт", self.font))
+
+    def custom(self):
+        c = QColorDialog.getColor(QColor("#7cc8ff"), self, "Цвет акцента")
+        if c.isValid():
+            run(NW + "/nw-theme", "accent", c.name())
+
+    def wall(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Обои", HOME, "Изображения (*.png *.jpg *.jpeg *.webp *.svg)")
+        if f:
+            run("plasma-apply-wallpaperimage", f)
+
+    def font(self):
+        cur = kread("kdeglobals", "General", "font", "Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1").split(",")
+        cur[1] = str(self.fsize.value())
+        for key in ("font", "menuFont", "toolBarFont", "smallestReadableFont"):
+            kwrite("kdeglobals", "General", key, ",".join(cur))
+        self.info("Шрифт сохранён. Полностью применится после перезахода в сессию.")
+
+
+class PanelPage(Page):
+    def __init__(self):
+        super().__init__()
+        self.pos = self.add("Положение", QComboBox())
+        for k, t in [("bottom", "Снизу"), ("top", "Сверху"), ("left", "Слева (на весь экран)"), ("right", "Справа (на весь экран)")]:
+            self.pos.addItem(t, k)
+        self.pos.activated.connect(lambda _: run(NW + "/nw-panel", "position", self.pos.currentData()))
+        self.auto = self.add("Длина", QCheckBox("Автоматически"))
+        self.auto.setChecked(True)
+        self.len = self.add("", QSlider(Qt.Orientation.Horizontal)); self.len.setRange(20, 100); self.len.setValue(62)
+        self.auto.toggled.connect(lambda c: run(NW + "/nw-panel", "length", "auto") if c else None)
+        self.len.sliderReleased.connect(lambda: (self.auto.setChecked(False), run(NW + "/nw-panel", "length", str(self.len.value()))))
+        self.size = self.add("Толщина, px", QSlider(Qt.Orientation.Horizontal)); self.size.setRange(32, 120); self.size.setValue(56)
+        self.size.sliderReleased.connect(lambda: run(NW + "/nw-panel", "size", str(self.size.value())))
+        self.hide = self.add("Скрытие", QComboBox())
+        for k, t in [("dodge", "Только если окно или игра её перекрывает"), ("auto", "Автоскрытие (по наведению)"),
+                     ("off", "Всегда видна"), ("cover", "Окна перекрывают панель")]:
+            self.hide.addItem(t, k)
+        self.hide.activated.connect(lambda _: run(NW + "/nw-panel", "hide", self.hide.currentData()))
+        self.float = self.add("Вид", QComboBox())
+        for k, t in [("auto", "По умолчанию (снизу плавающая, слева прижатая)"), ("on", "Плавающая"), ("off", "Прижатая")]:
+            self.float.addItem(t, k)
+        self.float.activated.connect(lambda _: run(NW + "/nw-panel", "float", self.float.currentData()))
+        self.add("", self.btn("Сбросить панель", lambda: run(NW + "/nw-panel", "reset")))
+        self.note("Быстро скрыть/показать панель: Meta+Shift+P. Меню приложений: Meta+A.")
+
+
+class Terminal(Page):
+    def __init__(self):
+        super().__init__()
+        self.op = self.add("Прозрачность, %", QSlider(Qt.Orientation.Horizontal)); self.op.setRange(0, 90); self.op.setValue(45)
+        self.op.sliderReleased.connect(lambda: run(NW + "/nw-theme", "terminal", str(self.op.value())))
+        self.fs = self.add("Размер шрифта", QSpinBox()); self.fs.setRange(8, 30); self.fs.setValue(11)
+        self.add("", self.btn("Применить шрифт", self.font))
+        self.add("", self.btn("Открыть терминал", lambda: run("konsole", wait=False)))
+        self.note("Новые окна Konsole используют профиль NwLinux. Прозрачность и размытие применяются к новым окнам.")
+
+    def font(self):
+        p = os.path.join(HOME, ".local/share/konsole/NwLinux.profile")
+        try:
+            lines = open(p).read().split("\n")
+        except Exception:
+            lines = ["[Appearance]", "ColorScheme=NwLinux", "", "[General]", "Name=NwLinux", "Parent=FALLBACK/"]
+        lines = [l for l in lines if not l.startswith("Font=")]
+        i = lines.index("[Appearance]") + 1 if "[Appearance]" in lines else 0
+        lines.insert(i, "Font=Monospace,%d,-1,5,400,0,0,0,0,0,0,0,0,0,0,1" % self.fs.value())
+        open(p, "w").write("\n".join(lines))
+        self.info("Сохранено. Откройте новое окно терминала.")
+
+
+class Fetch(Page):
+    def __init__(self):
+        super().__init__()
+        self.logo = self.add("ASCII-логотип", QComboBox())
+        for k, t in [("nwlinux", "NwLinux (меч)"), ("tux", "Tux"), ("nwfoxi", "NwFoxi"), ("none", "Без логотипа")]:
+            self.logo.addItem(t, k)
+        cur = read(os.path.join(CFG, "fetch-logo"), "nwlinux").replace("furry", "nwfoxi")
+        if self.logo.findData(cur) < 0 and cur:
+            self.logo.addItem("Свой: " + cur, cur)
+        self.logo.setCurrentIndex(max(0, self.logo.findData(cur)))
+        self.logo.activated.connect(lambda _: run(NW + "/nw-theme", "fetch", self.logo.currentData()))
+        self.add("", self.btn("Показать fastfetch", lambda: run("konsole", "--hold", "-e", "fastfetch", wait=False)))
+        self.art = QPlainTextEdit(); self.art.setPlaceholderText("Нарисуй свой ASCII-арт здесь…")
+        self.art.setStyleSheet("font-family: monospace;"); self.art.setMinimumHeight(220)
+        self.add("Свой ASCII-арт", self.art)
+        self.add("", self.btn("Сохранить как мой логотип", self.save))
+        self.note("Цвет логотипа берётся из цвета акцента. В своём арте можно писать $1 (цвет акцента) и $2 (белый) в начале строки.")
+
+    def save(self):
+        p = os.path.join(CFG, "custom-logo.txt"); os.makedirs(CFG, exist_ok=True)
+        open(p, "w").write(self.art.toPlainText() + "\n")
+        run(NW + "/nw-theme", "fetch", p)
+        self.info("Логотип сохранён и включён.")
+
+
+class Anim(Page):
+    EFFECTS = [("blurEnabled", "Размытие (стекло)"), ("wobblywindowsEnabled", "Колышущиеся окна"),
+               ("magiclampEnabled", "Магическая лампа при сворачивании"), ("squashEnabled", "Сжатие при сворачивании"),
+               ("slidingpopupsEnabled", "Выезжающие всплывающие окна")]
+
+    def __init__(self):
+        super().__init__()
+        self.speed = self.add("Скорость анимаций, %", QSlider(Qt.Orientation.Horizontal)); self.speed.setRange(0, 300)
+        f = kread("kdeglobals", "KDE", "AnimationDurationFactor", "0.7")
+        try:
+            self.speed.setValue(int(100 / max(float(f), 0.01))) if float(f) > 0 else self.speed.setValue(0)
+        except Exception:
+            self.speed.setValue(140)
+        self.speed.sliderReleased.connect(self.apply_speed)
+        self.boxes = {}
+        for k, t in self.EFFECTS:
+            c = QCheckBox(t); c.setChecked(kread("kwinrc", "Plugins", k, "false") == "true")
+            c.toggled.connect(lambda v, k=k: (kwrite("kwinrc", "Plugins", k, "true" if v else "false"), reload_kwin()))
+            self.add("", c); self.boxes[k] = c
+        self.add("", self.btn("Лёгкий режим (без эффектов и анимаций)", self.light))
+        self.baloo = self.add("", QCheckBox("Индексация файлов (Baloo) - тяжёлая, лучше выключить"))
+        self.baloo.setChecked(kread("baloofilerc", "Basic Settings", "Indexing-Enabled", "false") == "true")
+        self.baloo.toggled.connect(lambda v: kwrite("baloofilerc", "Basic Settings", "Indexing-Enabled", "true" if v else "false"))
+        self.note("Скорость 0% = без анимаций, 100% = обычная, 300% = очень быстро.")
+
+    def apply_speed(self):
+        v = self.speed.value()
+        kwrite("kdeglobals", "KDE", "AnimationDurationFactor", "0" if v == 0 else "%.2f" % (100 / v))
+        reload_kwin()
+
+    def light(self):
+        for k, c in self.boxes.items():
+            c.setChecked(False)
+        self.speed.setValue(0); self.apply_speed()
+        self.info("Лёгкий режим включён.")
+
+
+class Boot(Page):
+    def __init__(self):
+        super().__init__()
+        if LIVE:
+            self.note("Настройки загрузки применяются в УСТАНОВЛЕННОЙ системе (в live-режиме недоступны).")
+        self.timeout = self.add("Меню GRUB, секунд", QSpinBox()); self.timeout.setRange(0, 60); self.timeout.setValue(5)
+        self.splash = self.add("", QCheckBox("Загрузочная анимация (Plymouth, параметр splash)"))
+        self.ply = self.add("Тема анимации", QComboBox())
+        self.ply.addItems(["nwlinux", "spinner", "bgrt", "text", "details"])
+        self.bg = None
+        self.add("Фон меню GRUB", self.btn("Выбрать картинку…", self.pick))
+        self.add("", self.btn("Применить (потребуется пароль)", self.apply))
+        self.note("Если после включения анимации экран при загрузке чёрный - отключите её здесь же или добавьте в GRUB параметр plymouth.enable=0.")
+
+    def pick(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Фон GRUB", HOME, "Изображения (*.png *.jpg *.jpeg)")
+        if f:
+            self.bg = f
+
+    def apply(self):
+        args = ["timeout=%d" % self.timeout.value(), "splash=" + ("on" if self.splash.isChecked() else "off"),
+                "plymouth=" + self.ply.currentText()]
+        if self.bg:
+            args.append("background=" + self.bg)
+        self.info(run(NW + "/nw-boot-apply", *args, root=True))
+
+
+class Profile(Page):
+    def __init__(self):
+        super().__init__()
+        self.add("", self.btn("Экспортировать все настройки…", self.export))
+        self.add("", self.btn("Импортировать настройки…", self.imp))
+        self.add("", self.btn("Открыть NwGuide", lambda: run(NW + "/nw-guide", wait=False)))
+        self.note("Профиль (.nwprofile) хранит стиль, цвет, панель, терминал, fastfetch, эффекты и сочетания клавиш. Им можно делиться.")
+
+    def export(self):
+        f, _ = QFileDialog.getSaveFileName(self, "Экспорт", os.path.join(HOME, "NwLinux-profile.nwprofile"), "NwProfile (*.nwprofile)")
+        if f:
+            self.info(run(NW + "/nw-profile", "export", f))
+
+    def imp(self):
+        f, _ = QFileDialog.getOpenFileName(self, "Импорт", HOME, "NwProfile (*.nwprofile)")
+        if f:
+            self.info(run(NW + "/nw-profile", "import", f))
+
+
+def main():
+    app = QApplication(sys.argv)
+    w = QTabWidget(); w.setWindowTitle("NwOS Settings"); w.resize(760, 560)
+    for page, name in [(Look(), "Оформление"), (PanelPage(), "Панель"), (Terminal(), "Терминал"), (Fetch(), "Fastfetch"),
+                       (Anim(), "Анимации и лёгкость"), (Boot(), "Загрузка"), (Profile(), "Профиль")]:
+        w.addTab(page, name)
+    w.show()
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

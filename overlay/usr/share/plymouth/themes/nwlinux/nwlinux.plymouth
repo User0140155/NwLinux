@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=NwLinux
+Description=Загрузочная анимация NwLinux
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/nwlinux
+ScriptFile=/usr/share/plymouth/themes/nwlinux/nwlinux.script

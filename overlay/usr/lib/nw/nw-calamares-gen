@@ -1,0 +1,40 @@
+#!/usr/bin/env python3
+# Собирает настройки установщика NwLinux из СТАНДАРТНЫХ настроек Debian (список модулей гарантированно верный),
+# добавляя выбор инструментов и наш модуль nwconfig. Если что-то не нашлось - остаётся наш запасной settings.conf.
+import re, sys
+
+MODE = sys.argv[1] if len(sys.argv) > 1 else "full"      # full: + выбор инструментов и nwconfig; lite: только брендинг
+SRC = sys.argv[2] if len(sys.argv) > 2 else "/etc/calamares/settings.conf"
+DST = sys.argv[3] if len(sys.argv) > 3 else ("/usr/share/nw/calamares/settings.conf" if MODE == "full"
+                                              else "/usr/share/nw/calamares-lite/settings.conf")
+
+lines = open(SRC, encoding="utf-8").read().split("\n")
+if any(l.startswith("instances:") for l in lines):
+    sys.exit("в стандартных настройках уже есть instances - оставляю запасной settings.conf")
+out, in_exec, in_show, done_show, done_exec = [], False, False, False, False
+for ln in lines:
+    s = ln.strip()
+    if re.match(r"^modules-search:", ln):
+        ln = "modules-search: [ local, /usr/lib/calamares/modules ]"
+    elif re.match(r"^branding:", ln):
+        ln = "branding: nwlinux"
+    elif re.match(r"^sequence:", ln) and MODE == "full":
+        out += ["instances:", "- id:       tools", "  module:   packagechooser",
+                "  config:   packagechooser_tools.conf", ""]
+    if s == "- show:":
+        in_show, in_exec = True, False
+    elif s == "- exec:":
+        in_show, in_exec = False, True
+    ind = ln[: len(ln) - len(ln.lstrip())]
+    if MODE == "full" and in_show and not done_show and s == "- partition":
+        out.append(ind + "- packagechooser@tools"); done_show = True
+    if MODE == "full" and in_exec and not done_exec and s == "- umount":
+        out.append(ind + "- nwconfig"); done_exec = True
+    out.append(ln)
+if MODE == "full" and not (done_show and done_exec):
+    sys.exit("не нашёл точки вставки - оставляю запасной settings.conf")
+text = "\n".join(out)
+if not re.search(r"^branding:", text, re.M):
+    text += "\nbranding: nwlinux\n"
+open(DST, "w", encoding="utf-8").write(text)
+print("settings.conf сгенерирован")

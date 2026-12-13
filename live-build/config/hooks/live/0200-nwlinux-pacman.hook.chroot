@@ -1,0 +1,11 @@
+#!/bin/sh
+# pacman - необязательный компонент: если пакета нет в репозитории, сборка продолжается без него.
+if apt-get install -y pacman-package-manager; then
+  # изолированный корень /opt/archroot: пакеты Arch не смешиваются с Debian
+  cp /etc/nw/pacman.conf /etc/pacman.conf
+  mkdir -p /opt/archroot/var/lib/pacman /opt/archroot/var/cache/pacman/pkg
+  echo "pacman установлен"
+else
+  echo "ВНИМАНИЕ: пакет pacman-package-manager недоступен, пропускаю (nwpac работать не будет)"
+fi
+exit 0

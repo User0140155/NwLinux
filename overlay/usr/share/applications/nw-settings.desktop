@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NwOS Settings
+Name[ru]=NwOS Settings - настройка NwLinux
+Comment=Оформление, панель, терминал, fastfetch, анимации, загрузка
+Exec=/usr/lib/nw/nw-settings
+Icon=preferences-system
+Categories=Settings;DesktopSettings;Qt;KDE;

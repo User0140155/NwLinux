@@ -1,0 +1,22 @@
+#!/bin/bash
+# Обёртка над rm: не даёт удалить корень системы и важные каталоги.
+rec=0; end=0; paths=()
+for a in "$@"; do
+  if [[ $end == 0 && $a == -- ]]; then end=1; continue; fi
+  if [[ $end == 0 && $a == --* ]]; then [[ $a == --recursive ]] && rec=1; continue; fi
+  if [[ $end == 0 && $a == -?* ]]; then [[ $a == *[rR]* ]] && rec=1; continue; fi
+  paths+=("$a")
+done
+if (( rec )); then
+  root=0; crit=0
+  for p in "${paths[@]}"; do
+    r="$(realpath -ms -- "$p" 2>/dev/null || echo "$p")"
+    [[ $r == / ]] && root=1
+    case "$r" in
+      /bin|/boot|/dev|/etc|/lib|/lib64|/sbin|/usr|/usr/bin|/usr/lib|/usr/sbin|/var|/root|/home|/opt|/srv|/proc|/sys|/run) crit=$((crit+1));;
+    esac
+  done
+  if (( root || crit >= 3 )); then echo "Это удаление всей системы, Команда проигнорирована." >&2; exit 1; fi
+  if (( crit >= 1 )); then echo "Это удаление системного каталога, Команда проигнорирована." >&2; exit 1; fi
+fi
+exec /usr/bin/rm "$@"

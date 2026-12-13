@@ -1,0 +1,24 @@
+#!/bin/bash
+# Применяет настройки загрузки (GRUB / Plymouth) в УСТАНОВЛЕННОЙ системе. Запускается из NwOS Settings через pkexec.
+#   nw-boot-apply timeout=5 splash=on|off plymouth=nwlinux background=/путь.png|none
+grep -q 'boot=live' /proc/cmdline && { echo "В live-режиме загрузка не настраивается (только в установленной системе)."; exit 2; }
+G=/etc/default/grub
+setv() { if grep -q "^$1=" "$G"; then sed -i "s|^$1=.*|$1=$2|" "$G"; else echo "$1=$2" >> "$G"; fi; }
+for a in "$@"; do
+  k="${a%%=*}"; v="${a#*=}"
+  case "$k" in
+    timeout) [[ $v =~ ^[0-9]+$ ]] && { setv GRUB_TIMEOUT "$v"; setv GRUB_TIMEOUT_STYLE "menu"; } ;;
+    splash)
+      cur="$(grep '^GRUB_CMDLINE_LINUX_DEFAULT=' "$G" | sed 's/^[^=]*=//; s/"//g')"
+      cur="$(echo "$cur" | sed 's/\bsplash\b//g; s/  */ /g; s/^ //; s/ $//')"
+      [[ $v == on ]] && cur="$cur splash"
+      setv GRUB_CMDLINE_LINUX_DEFAULT "\"${cur# }\"" ;;
+    plymouth) command -v plymouth-set-default-theme >/dev/null && plymouth-set-default-theme "$v" ;;
+    background)
+      if [[ $v == none ]]; then sed -i '/^GRUB_BACKGROUND=/d' "$G"
+      elif [[ -f $v ]]; then cp "$v" /boot/grub/nw-background.png; setv GRUB_BACKGROUND /boot/grub/nw-background.png; fi ;;
+  esac
+done
+update-grub 2>&1 | tail -n 3
+command -v update-initramfs >/dev/null && update-initramfs -u 2>&1 | tail -n 1
+echo "Готово. Изменения вступят в силу после перезагрузки."

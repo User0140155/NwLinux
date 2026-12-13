@@ -1,0 +1,90 @@
+#!/bin/sh
+# Выполняется внутри chroot при сборке образа.
+set -e
+
+# --- Идентификация системы ---
+cat > /etc/os-release <<'EOF'
+PRETTY_NAME="NwLinux 0.0.1"
+NAME="NwLinux"
+VERSION_ID="0.0.1"
+VERSION="0.0.1 (Alpha)"
+ID=nwlinux
+ID_LIKE=debian
+LOGO=nwlinux-logo
+ANSI_COLOR="1;36"
+HOME_URL="https://github.com/User0140155/NwLinux"
+EOF
+echo "nwlinux" > /etc/hostname
+cp /etc/os-release /usr/lib/os-release 2>/dev/null || true
+
+# --- Тема по умолчанию ---
+mkdir -p /etc/nw
+echo furry > /etc/nw/theme
+
+# --- Live-режим: sudo без пароля, автологин и polkit-правило настраивает nw-live-setup.service ---
+# при ЗАГРУЗКЕ live (а не здесь), чтобы эти права не попали в установленную систему через squashfs.
+systemctl enable nw-live-setup.service nw-display-setup.service || true
+
+# --- Права на инструменты ---
+chmod 0755 /usr/lib/nw/tools/* /usr/lib/nw/* 2>/dev/null || true
+for t in /usr/lib/nw/tools/*; do
+  name="$(basename "$t")"
+  ln -sf "$t" "/usr/local/bin/$name"
+done
+ln -sf /usr/lib/nw/tools/NwLinux /usr/local/bin/nwlinux
+ln -sf /usr/lib/nw/tools/NwOS /usr/local/bin/nwos
+ln -sf /usr/lib/nw/nw-intro /usr/local/bin/nw-intro
+ln -sf /usr/lib/nw/nw-tools /usr/local/bin/tools
+ln -sf /usr/lib/nw/nw-pet /usr/local/bin/nwpet
+ln -sf /usr/lib/nw/nw-guide /usr/local/bin/nwguide
+ln -sf /usr/lib/nw/nw-guide /usr/local/bin/NwGuide
+# защита от sudo rm -rf / (sudo берёт /usr/local/bin первым)
+ln -sf /usr/lib/nw/nw-rm-guard /usr/local/bin/rm
+ln -sf /usr/lib/nw/nw-theme /usr/local/bin/nw-theme
+ln -sf /usr/lib/nw/nw-firstrun /usr/local/bin/nw-firstrun
+
+gtk-update-icon-cache -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+
+# --- Убираем «Установить Debian» и прочие чужие значки установщика (остаётся только наш) ---
+for f in $(grep -rIl -i "calamares" /usr/share/applications /etc/skel /etc/xdg/autostart 2>/dev/null); do
+  case "$f" in */nw-install.desktop|*/skel/.config/autostart/nw-firstrun.desktop) continue;; esac
+  rm -f "$f"
+done
+rm -f /usr/share/applications/*install-debian*.desktop /etc/skel/Desktop/*.desktop 2>/dev/null || true
+
+# --- Calamares: наша конфигурация (/usr/share/nw/calamares) + стандартные настройки модулей Debian как основа ---
+mkdir -p /usr/share/nw/calamares/modules /etc/calamares/modules
+cp -n /etc/calamares/modules/* /usr/share/nw/calamares/modules/ 2>/dev/null || true
+cp -f /usr/share/nw/calamares/modules/users.conf /etc/calamares/modules/users.conf 2>/dev/null || true
+
+mkdir -p /usr/share/nw/calamares-lite/modules
+cp -rn /etc/calamares/modules/. /usr/share/nw/calamares-lite/modules/ 2>/dev/null || true
+cp -f /usr/share/nw/calamares/modules/users.conf /usr/share/nw/calamares-lite/modules/users.conf 2>/dev/null || true
+python3 -I /usr/lib/nw/nw-calamares-gen full || true
+python3 -I /usr/lib/nw/nw-calamares-gen lite || true
+
+# --- Без приветствия Plasma (Konqi) при первом входе ---
+rm -f /etc/xdg/autostart/org.kde.plasma-welcome.desktop /etc/xdg/autostart/*welcome*.desktop /etc/xdg/autostart/*initial-system-setup*.desktop 2>/dev/null || true
+
+# --- Лёгкость: без лишнего автозапуска и ожидания сети при загрузке ---
+rm -f /etc/xdg/autostart/org.kde.discover.notifier.desktop /etc/xdg/autostart/org.kde.kdeconnect.daemon.desktop \
+      /etc/xdg/autostart/kdeconnect-indicator.desktop 2>/dev/null || true
+systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
+systemctl mask NetworkManager-wait-online.service 2>/dev/null || true
+
+# --- SDDM: тема Breeze ---
+mkdir -p /etc/sddm.conf.d
+cat > /etc/sddm.conf.d/10-nw.conf <<'EOF'
+[General]
+DisplayServer=x11
+
+[Theme]
+Current=breeze
+EOF
+
+# --- Дефолтная тема KDE применяется при первом входе (nw-firstrun) ---
+systemctl enable sddm.service NetworkManager.service || true
+systemctl set-default graphical.target
+
+# --- Flathub (для магазина Discover) ---
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Сеть для максимума адаптеров: прошивки, Wi-Fi, Bluetooth, модемы, USB-тетеринг. Пакеты по одному, без падения сборки.
+export DEBIAN_FRONTEND=noninteractive
+apt-get update >/dev/null 2>&1 || true
+for p in firmware-linux-nonfree firmware-realtek firmware-atheros firmware-iwlwifi firmware-mediatek firmware-brcm80211 \
+         firmware-ath9k-htc firmware-libertas firmware-ti-connectivity firmware-bnx2 firmware-bnx2x firmware-qlogic \
+         firmware-intel-misc firmware-amd-graphics firmware-sof-signed \
+         wpasupplicant iw wireless-regdb rfkill wireless-tools usb-modeswitch modemmanager mobile-broadband-provider-info \
+         usbmuxd bluez bluez-firmware bluedevil network-manager-openvpn isc-dhcp-client ethtool \
+         firmware-misc-nonfree firmware-zd1211 atmel-firmware iproute2 iputils-ping bind9-dnsutils net-tools curl pciutils usbutils; do
+  apt-get install -y --no-install-recommends "$p" || echo "NwLinux: пакет $p не установлен (пропуск)"
+done
+# resolv.conf не должен быть копией хоста сборки (WSL) или битой ссылкой
+rm -f /etc/resolv.conf; printf 'nameserver 1.1.1.1\nnameserver 9.9.9.9\n' > /etc/resolv.conf
+systemctl enable nw-net-setup.service 2>/dev/null || true
+systemctl enable NetworkManager.service ModemManager.service bluetooth.service 2>/dev/null || true
+# PHY Realtek в initramfs (проводная карта на RTL8111/8168 без него может не получить линк)
+grep -qx realtek /etc/initramfs-tools/modules 2>/dev/null || echo realtek >> /etc/initramfs-tools/modules
+update-initramfs -u -k all >/dev/null 2>&1 || true
+exit 0

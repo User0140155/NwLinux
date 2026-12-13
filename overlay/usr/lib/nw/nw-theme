@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+# nw-theme - темы и цвета NwLinux.
+#   nw-theme                    - меню (тема / цвет / прозрачность терминала)
+#   nw-theme default|dark|light|diamond|neon|furry     - применить стол
+#   nw-theme accent pink|blue|cyan|green|orange|red|purple|yellow|reset|#RRGGBB
+#   nw-theme terminal 45        - прозрачность терминала в процентах (0–90)
+#   nw-theme fetch nwlinux|tux|nwfoxi|none|/путь/файл.txt   - ASCII-логотип fastfetch
+set -u
+THEMES=(default dark light diamond neon furry)
+WALL_DIR=/usr/lib/nw/themes
+CFG="$HOME/.config/nw"; mkdir -p "$CFG"
+
+# тема: ФОН ФОН2 ТЕКСТ АКЦЕНТ_ПО_УМОЛЧАНИЮ
+palette() {
+  case "$1" in
+    default) echo "#23262e #2d313b #eceff4 #5e9bff" ;;
+    dark)    echo "#1b1b1f #25252b #eaeaea #3daee9" ;;
+    light)   echo "#f4f4f6 #e6e6ea #1f1f24 #2a7de1" ;;
+    diamond) echo "#0b1620 #12222f #e6f7ff #7fe7ff" ;;
+    neon)    echo "#0a0014 #14002b #f5f0ff #ff2bd6" ;;
+    furry)   echo "#0f2238 #17314f #eaf6ff #7cc8ff" ;;
+  esac
+}
+accent_by_name() {
+  case "$1" in
+    pink) echo "#ff6fb5";; blue) echo "#3d8bff";; cyan) echo "#7fe7ff";; green) echo "#3ddc84";;
+    orange) echo "#ffb35c";; red) echo "#ff4d4d";; purple) echo "#a066ff";; yellow) echo "#ffd84d";;
+    \#??????) echo "$1";; *) echo "";;
+  esac
+}
+rgb() { local h="${1#\#}"; printf '%d,%d,%d' 0x"${h:0:2}" 0x"${h:2:2}" 0x"${h:4:2}"; }
+dec() { local h="${1#\#}"; printf '%d;%d;%d' 0x"${h:0:2}" 0x"${h:2:2}" 0x"${h:4:2}"; }
+
+make_scheme() {   # имя фон фон2 текст акцент
+  local name="$1" bg="$2" bg2="$3" fg="$4" ac="$5" dir="$HOME/.local/share/color-schemes"
+  mkdir -p "$dir"
+  {
+    echo "[General]"; echo "ColorScheme=$name"; echo "Name=$name"
+    for g in View Window Button Tooltip Complementary Header; do
+      echo "[Colors:$g]"
+      echo "BackgroundNormal=$(rgb "$bg")"; echo "BackgroundAlternate=$(rgb "$bg2")"
+      echo "ForegroundNormal=$(rgb "$fg")";  echo "ForegroundInactive=$(rgb "$fg")"
+      echo "ForegroundActive=$(rgb "$ac")";  echo "ForegroundLink=$(rgb "$ac")"
+      echo "ForegroundVisited=$(rgb "$ac")"; echo "ForegroundNegative=218,68,83"
+      echo "ForegroundNeutral=246,116,0";    echo "ForegroundPositive=39,174,96"
+      echo "DecorationFocus=$(rgb "$ac")";   echo "DecorationHover=$(rgb "$ac")"
+    done
+    echo "[Colors:Selection]"
+    echo "BackgroundNormal=$(rgb "$ac")"; echo "BackgroundAlternate=$(rgb "$ac")"
+    for k in ForegroundNormal ForegroundInactive ForegroundActive ForegroundLink ForegroundVisited; do
+      echo "$k=$(rgb "$bg")"; done
+    echo "ForegroundNegative=218,68,83"; echo "ForegroundNeutral=246,116,0"; echo "ForegroundPositive=39,174,96"
+    echo "DecorationFocus=$(rgb "$ac")"; echo "DecorationHover=$(rgb "$ac")"
+    echo "[WM]"
+    echo "activeBackground=$(rgb "$bg2")"; echo "activeForeground=$(rgb "$fg")"
+    echo "inactiveBackground=$(rgb "$bg")"; echo "inactiveForeground=$(rgb "$fg")"
+  } > "$dir/$name.colors"
+}
+
+apply_wall() {   # тема акцент_по_умолчанию акцент
+  local src="$WALL_DIR/$1.svg" out="$HOME/.local/share/nw"
+  [[ -f $src ]] || return 0
+  mkdir -p "$out"; rm -f "$out"/wallpaper-*.svg
+  local f="$out/wallpaper-$RANDOM.svg"
+  sed "s/#9fd8ff/$3/Ig; s/#ffb35c/$3/Ig; s/#ff2bd6/$3/Ig; s/#7fe7ff/$3/Ig; s/$2/$3/Ig" "$src" > "$f"
+  plasma-apply-wallpaperimage "$f" >/dev/null 2>&1 || true
+}
+
+write_fastfetch() {  # акцент
+  mkdir -p "$HOME/.config/fastfetch"
+  local logo src; logo="$(cat "$CFG/fetch-logo" 2>/dev/null || echo nwlinux)"; [[ $logo == furry ]] && logo=nwfoxi
+  if [[ -f $logo ]]; then src="$logo"; else src="/usr/share/nw/logos/$logo.txt"; fi
+  local lj
+  if [[ $logo == none || ! -f $src ]]; then lj='{ "type": "none" }'
+  else lj="{ \"type\": \"file\", \"source\": \"$src\", \"color\": { \"1\": \"38;2;$(dec "$1")\", \"2\": \"37\" }, \"padding\": { \"right\": 3 } }"; fi
+  cat > "$HOME/.config/fastfetch/config.jsonc" <<JSON
+{
+  "logo": $lj,
+  "modules": ["title","separator","os","host","kernel","uptime","packages","shell","de","wm","terminal","cpu","gpu","memory","disk","break","colors"]
+}
+JSON
+}
+
+apply() {
+  local theme="$1"
+  [[ " ${THEMES[*]} " == *" $theme "* ]] || { echo "Неизвестная тема: $theme (есть: ${THEMES[*]})"; return 1; }
+  read -r bg bg2 fg def_ac <<<"$(palette "$theme")"
+  local ac; ac="$(cat "$CFG/accent" 2>/dev/null || true)"; [[ -n $ac ]] || ac="$def_ac"
+  # два имени схемы по очереди - чтобы Plasma точно перечитала изменения
+  local slot; slot="$(cat "$CFG/slot" 2>/dev/null || echo A)"; [[ $slot == A ]] && slot=B || slot=A
+  echo "$slot" > "$CFG/slot"
+  local name="NwLinux$slot"
+  make_scheme "$name" "$bg" "$bg2" "$fg" "$ac"
+  plasma-apply-colorscheme "$name" >/dev/null 2>&1 || true
+  kwriteconfig6 --file kdeglobals --group General --key AccentColor "$(rgb "$ac")" 2>/dev/null || true
+  kwriteconfig6 --file kdeglobals --group Icons --key Theme \
+     "$([[ $theme == light ]] && echo Papirus || echo Papirus-Dark)" 2>/dev/null || true
+  apply_wall "$theme" "$def_ac" "$ac"
+  write_fastfetch "$ac"
+  echo "$theme" > "$CFG/theme"
+  /usr/lib/nw/nw-mascot refresh >/dev/null 2>&1 &
+  echo "Тема: $theme, акцент: $ac"
+}
+
+set_accent() {
+  local v; v="$(accent_by_name "$1")"
+  if [[ $1 == reset ]]; then rm -f "$CFG/accent"
+  elif [[ -n $v ]]; then echo "$v" > "$CFG/accent"
+  else echo "Цвет: pink blue cyan green orange red purple yellow reset или #RRGGBB"; return 1; fi
+  apply "$(cat "$CFG/theme" 2>/dev/null || cat /etc/nw/theme 2>/dev/null || echo furry)"
+}
+
+set_terminal() {
+  [[ $1 =~ ^[0-9]+$ ]] && (( $1 <= 90 )) || { echo "Прозрачность 0–90"; return 1; }
+  local f="$HOME/.local/share/konsole/NwLinux.colorscheme"
+  [[ -f $f ]] || { mkdir -p "$(dirname "$f")"; cp /etc/skel/.local/share/konsole/NwLinux.colorscheme "$f" 2>/dev/null || return 1; }
+  local op; op="$(awk -v t="$1" 'BEGIN{printf "%.2f", 1-t/100}')"
+  sed -i "s/^Opacity=.*/Opacity=$op/" "$f"
+  echo "Прозрачность терминала: $1% (откройте новое окно Konsole)"
+}
+
+menu() {
+  while :; do
+    local c; c="$(kdialog --title 'NwLinux: оформление' --menu 'Что настроить?' \
+      theme 'Стиль рабочего стола' accent 'Цвет акцента' term 'Прозрачность терминала' panel 'Панель (положение, длина, скрытие)')" || exit 0
+    case $c in
+      theme) local t; t="$(kdialog --title 'Стиль' --menu 'Выбери стиль:' \
+               default 'Дефолт система' dark 'Тёмная современная' light 'Светлая' \
+               diamond 'Алмазный стиль' neon 'Неоновый стиль' furry 'Фурри-стиль')" && apply "$t" ;;
+      accent) local a; a="$(kdialog --title 'Цвет акцента' --menu 'Выбери цвет:' \
+               pink 'Розовый' blue 'Синий' cyan 'Голубой' green 'Зелёный' orange 'Оранжевый' \
+               red 'Красный' purple 'Фиолетовый' yellow 'Жёлтый' custom 'Свой цвет…' reset 'По умолчанию для темы')" || continue
+              if [[ $a == custom ]]; then a="$(kdialog --getcolor 2>/dev/null)" || continue; fi
+              set_accent "$a" ;;
+      panel) /usr/lib/nw/nw-panel ;;
+      term) local p; p="$(kdialog --title 'Терминал' --inputbox 'Прозрачность, % (0–90):' 45)" && set_terminal "$p" ;;
+    esac
+  done
+}
+
+case "${1:-}" in
+  "")       menu ;;
+  accent)   set_accent "${2:-}" ;;
+  terminal) set_terminal "${2:-}" ;;
+  fetch)    [[ -n ${2:-} ]] && echo "$2" > "$CFG/fetch-logo"; write_fastfetch "$(cat "$CFG/accent" 2>/dev/null || { read -r _ _ _ d <<<"$(palette "$(cat "$CFG/theme" 2>/dev/null || echo furry)")"; echo "$d"; })" ;;
+  *)        apply "$1" ;;
+esac

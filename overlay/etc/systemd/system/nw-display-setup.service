@@ -1,0 +1,11 @@
+[Unit]
+Description=NwLinux: выбор графической сессии (Wayland / X11)
+After=local-fs.target nw-live-setup.service
+Before=display-manager.service sddm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/nw/nw-display-setup
+
+[Install]
+WantedBy=multi-user.target
